@@ -1,0 +1,6 @@
+{
+  "name": "Application HRQIA — Sistem HRIS & Keuangan HRD",
+  "description": "Application HRQIA — Sistem HRIS dan manajemen Petty Cash HRD dengan analisis performa karyawan, absensi Excel, dan laporan keuangan interaktif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
