@@ -150,6 +150,7 @@ export function createInitialTransactions(): Transaction[] {
   return [
     {
       id: 'TX-1001',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(3, 2),
       jenis: 'Pemasukan',
       kategori: 'Top Up Kas',
@@ -158,6 +159,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1002',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(3, 14),
       jenis: 'Pengeluaran',
       kategori: 'ATK & Perlengkapan',
@@ -166,6 +168,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1003',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(3, 22),
       jenis: 'Pengeluaran',
       kategori: 'Konsumsi Rapat',
@@ -174,6 +177,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1004',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(2, 3),
       jenis: 'Pemasukan',
       kategori: 'Top Up Kas',
@@ -182,6 +186,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1005',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(2, 11),
       jenis: 'Pengeluaran',
       kategori: 'Transport & Kurir',
@@ -190,6 +195,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1006',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(2, 24),
       jenis: 'Pengeluaran',
       kategori: 'Maintenance Kantor',
@@ -198,6 +204,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1007',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(1, 2),
       jenis: 'Pemasukan',
       kategori: 'Top Up Kas',
@@ -206,6 +213,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1008',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(1, 9),
       jenis: 'Pengeluaran',
       kategori: 'Rekrutmen & Onboarding',
@@ -214,6 +222,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1009',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(1, 18),
       jenis: 'Pengeluaran',
       kategori: 'Konsumsi Rapat',
@@ -222,6 +231,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1010',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(0, 1),
       jenis: 'Pemasukan',
       kategori: 'Top Up Kas',
@@ -230,6 +240,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1011',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(0, 4),
       jenis: 'Pengeluaran',
       kategori: 'ATK & Perlengkapan',
@@ -238,6 +249,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1012',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(0, 7),
       jenis: 'Pengeluaran',
       kategori: 'Kesehatan & P3K',
@@ -246,6 +258,7 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1013',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(0, 10),
       jenis: 'Pengeluaran',
       kategori: 'Transport & Kurir',
@@ -254,15 +267,69 @@ export function createInitialTransactions(): Transaction[] {
     },
     {
       id: 'TX-1014',
+      dompet: 'Petty Cash',
       tanggal: offsetMonthDate(0, 12),
       jenis: 'Pengeluaran',
       kategori: 'Konsumsi Rapat',
       nominal: 790000,
       keterangan: 'Snack & makan siang pelatihan internal SOP',
     },
+    {
+      id: 'TX-2001',
+      dompet: 'Uang Denda',
+      tanggal: offsetMonthDate(1, 15),
+      jenis: 'Pemasukan',
+      kategori: 'Denda Keterlambatan',
+      nominal: 450000,
+      keterangan: 'Akumulasi denda keterlambatan shift bulan lalu',
+    },
+    {
+      id: 'TX-2002',
+      dompet: 'Uang Denda',
+      tanggal: offsetMonthDate(1, 25),
+      jenis: 'Pengeluaran',
+      kategori: 'Konsumsi Tim',
+      nominal: 250000,
+      keterangan: 'Traktir makan siang bersama tim dari kas denda',
+    },
+    {
+      id: 'TX-2003',
+      dompet: 'Uang Denda',
+      tanggal: offsetMonthDate(0, 8),
+      jenis: 'Pemasukan',
+      kategori: 'Denda SOP / Seragam',
+      nominal: 325000,
+      keterangan: 'Setoran denda kedisiplinan karyawan periode berjalan',
+    },
+    {
+      id: 'TX-3001',
+      dompet: 'Uang Shodaqoh',
+      tanggal: offsetMonthDate(1, 5),
+      jenis: 'Pemasukan',
+      kategori: 'Infaq / Shodaqoh Karyawan',
+      nominal: 1200000,
+      keterangan: 'Kotak shodaqoh Jumat & infaq sukarela tim HRQIA',
+    },
+    {
+      id: 'TX-3002',
+      dompet: 'Uang Shodaqoh',
+      tanggal: offsetMonthDate(1, 20),
+      jenis: 'Pengeluaran',
+      kategori: 'Bantuan Sosial & Yatim',
+      nominal: 750000,
+      keterangan: 'Penyaluran santunan anak yatim sekitar toko Aa Mart',
+    },
+    {
+      id: 'TX-3003',
+      dompet: 'Uang Shodaqoh',
+      tanggal: offsetMonthDate(0, 6),
+      jenis: 'Pemasukan',
+      kategori: 'Shodaqoh Perusahaan',
+      nominal: 1000000,
+      keterangan: 'Alokasi dana shodaqoh rutin bulanan manajemen',
+    },
   ];
 }
-
 export function createInitialNotes(): HrNote[] {
   return [
     {
