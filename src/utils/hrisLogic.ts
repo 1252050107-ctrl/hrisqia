@@ -23,6 +23,8 @@ import {
   type PerformanceBreakdown,
   type RetailBranchName,
   type Transaction,
+  FINANCE_WALLETS,
+  type FinanceWallet,
 } from '../types/hris';
 
 export const AA_MART_SHIFT_SCHEDULE: Record<
@@ -257,9 +259,130 @@ export function buildAttendanceFromRows(
   return { records, skippedCount };
 }
 
-export function calculatePettyCashSummary(
+export function normalizeFinanceWallet(raw?: unknown): FinanceWallet {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return 'Petty Cash';
+  if (s.includes('denda')) return 'Uang Denda';
+  if (s.includes('shodaqoh') || s.includes('sedekah') || s.includes('shadaqah') || s.includes('infaq')) {
+    return 'Uang Shodaqoh';
+  }
+  return 'Petty Cash';
+}
+
+export const DEFAULT_WALLET_CATEGORIES: Record<
+  FinanceWallet,
+  { Pemasukan: string[]; Pengeluaran: string[] }
+> = {
+  'Petty Cash': {
+    Pemasukan: ['Top Up Kas', 'Reimburse Pusat', 'Penyesuaian Saldo'],
+    Pengeluaran: [
+      'ATK & Perlengkapan',
+      'Konsumsi Rapat',
+      'Transport & Kurir',
+      'Rekrutmen & Onboarding',
+      'Maintenance Kantor',
+      'Kesehatan & P3K',
+      'Penyesuaian Saldo',
+      'Lainnya',
+    ],
+  },
+  'Uang Denda': {
+    Pemasukan: ['Denda Keterlambatan', 'Denda SOP / Seragam', 'Denda Kebersihan', 'Penyesuaian Saldo'],
+    Pengeluaran: ['Konsumsi Tim', 'Apresiasi Karyawan', 'Kegiatan Kebersamaan', 'Penyesuaian Saldo', 'Lainnya'],
+  },
+  'Uang Shodaqoh': {
+    Pemasukan: ['Infaq / Shodaqoh Karyawan', 'Shodaqoh Perusahaan', 'Donasi Masuk', 'Penyesuaian Saldo'],
+    Pengeluaran: ['Santunan Karyawan / Keluarga', 'Bantuan Sosial & Yatim', 'Kegiatan Keagamaan', 'Penyesuaian Saldo', 'Lainnya'],
+  },
+};
+
+export function parseRupiahInput(raw: string | number): number {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+  }
+  const digits = String(raw ?? '').replace(/[^\d]/g, '');
+  if (!digits) return 0;
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+}
+
+export function formatRupiahInput(raw: string | number): string {
+  const num = parseRupiahInput(raw);
+  if (num <= 0) return '';
+  return new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 0,
+  }).format(num);
+}
+
+export interface WalletSummaryItem {
+  dompet: FinanceWallet;
+  totalDebit: number; // Uang Masuk / Bertambah (+)
+  totalKredit: number; // Uang Keluar / Dipakai (-)
+  saldo: number;
+  debitBulanIni: number;
+  kreditBulanIni: number;
+  transactionCount: number;
+}
+
+export function calculateWalletSummaries(
   transactions: Transaction[],
   targetMonth: string = getCurrentMonthKey()
+): {
+  wallets: WalletSummaryItem[];
+  totalSaldo: number;
+  totalDebit: number;
+  totalKredit: number;
+} {
+  const map = new Map<FinanceWallet, WalletSummaryItem>();
+  FINANCE_WALLETS.forEach((wallet) => {
+    map.set(wallet, {
+      dompet: wallet,
+      totalDebit: 0,
+      totalKredit: 0,
+      saldo: 0,
+      debitBulanIni: 0,
+      kreditBulanIni: 0,
+      transactionCount: 0,
+    });
+  });
+
+  for (const tx of transactions) {
+    const wallet = normalizeFinanceWallet(tx.dompet);
+    const entry = map.get(wallet)!;
+    const nominal = Math.max(0, Math.round(Number(tx.nominal) || 0));
+    const txMonth = getMonthKeyFromDateStr(tx.tanggal);
+    entry.transactionCount += 1;
+
+    if (tx.jenis === 'Pemasukan') {
+      entry.totalDebit += nominal;
+      if (txMonth === targetMonth) {
+        entry.debitBulanIni += nominal;
+      }
+    } else {
+      entry.totalKredit += nominal;
+      if (txMonth === targetMonth) {
+        entry.kreditBulanIni += nominal;
+      }
+    }
+    entry.saldo = entry.totalDebit - entry.totalKredit;
+  }
+
+  const wallets = FINANCE_WALLETS.map((w) => map.get(w)!);
+  const totalDebit = wallets.reduce((acc, w) => acc + w.totalDebit, 0);
+  const totalKredit = wallets.reduce((acc, w) => acc + w.totalKredit, 0);
+
+  return {
+    wallets,
+    totalSaldo: totalDebit - totalKredit,
+    totalDebit,
+    totalKredit,
+  };
+}
+
+export function calculatePettyCashSummary(
+  transactions: Transaction[],
+  targetMonth: string = getCurrentMonthKey(),
+  walletFilter: 'all' | FinanceWallet = 'all'
 ) {
   let totalPemasukan = 0;
   let totalPengeluaran = 0;
@@ -267,6 +390,9 @@ export function calculatePettyCashSummary(
   let pengeluaranBulanIni = 0;
 
   for (const tx of transactions) {
+    if (walletFilter !== 'all' && normalizeFinanceWallet(tx.dompet) !== walletFilter) {
+      continue;
+    }
     const nominal = Number(tx.nominal) || 0;
     const txMonth = getMonthKeyFromDateStr(tx.tanggal);
     if (tx.jenis === 'Pemasukan') {
@@ -293,11 +419,15 @@ export function calculatePettyCashSummary(
 
 export function calculateMonthlyComparison(
   transactions: Transaction[],
-  maxMonths: number = 6
+  maxMonths: number = 6,
+  walletFilter: 'all' | FinanceWallet = 'all'
 ): Array<{ monthKey: string; label: string; pemasukan: number; pengeluaran: number }> {
   const map = new Map<string, { pemasukan: number; pengeluaran: number }>();
 
   for (const tx of transactions) {
+    if (walletFilter !== 'all' && normalizeFinanceWallet(tx.dompet) !== walletFilter) {
+      continue;
+    }
     const key = getMonthKeyFromDateStr(tx.tanggal);
     if (!key) continue;
     const current = map.get(key) ?? { pemasukan: 0, pengeluaran: 0 };
@@ -321,6 +451,164 @@ export function calculateMonthlyComparison(
       pengeluaran: entry.pengeluaran,
     };
   });
+}
+
+export type FinanceChartGranularity = 'daily' | 'monthly' | 'yearly';
+
+export interface FinanceChartPoint {
+  key: string;
+  label: string;
+  debit: number;
+  kredit: number;
+  net: number;
+}
+
+export interface FinanceCategoryExpenseItem {
+  kategori: string;
+  amount: number;
+  percentage: number;
+  count: number;
+}
+
+export interface FinanceChartAnalytics {
+  points: FinanceChartPoint[];
+  totalDebit: number;
+  totalKredit: number;
+  netBalance: number;
+  peakExpensePeriod: { key: string; label: string; amount: number } | null;
+  peakIncomePeriod: { key: string; label: string; amount: number } | null;
+  topExpenseCategories: FinanceCategoryExpenseItem[];
+  topExpenseItems: Array<{
+    id: string;
+    dompet: FinanceWallet;
+    tanggal: string;
+    kategori: string;
+    keterangan: string;
+    nominal: number;
+  }>;
+}
+
+export function calculateFinanceChartSeries(
+  transactions: Transaction[],
+  granularity: FinanceChartGranularity,
+  options: {
+    walletFilter?: 'all' | FinanceWallet;
+    selectedMonth?: string;
+    selectedYear?: string;
+  } = {}
+): FinanceChartAnalytics {
+  const { walletFilter = 'all', selectedMonth = 'all', selectedYear = 'all' } = options;
+
+  const scoped = transactions.filter((tx) => {
+    if (walletFilter !== 'all' && normalizeFinanceWallet(tx.dompet) !== walletFilter) {
+      return false;
+    }
+    if (granularity === 'daily' && selectedMonth !== 'all') {
+      return getMonthKeyFromDateStr(tx.tanggal) === selectedMonth;
+    }
+    if (granularity === 'monthly' && selectedYear !== 'all') {
+      return tx.tanggal.slice(0, 4) === selectedYear;
+    }
+    return true;
+  });
+
+  const periodMap = new Map<string, { debit: number; kredit: number }>();
+  const categoryMap = new Map<string, { amount: number; count: number }>();
+  const expenseItems: FinanceChartAnalytics['topExpenseItems'] = [];
+  let totalDebit = 0;
+  let totalKredit = 0;
+
+  for (const tx of scoped) {
+    const nominal = Math.max(0, Math.round(Number(tx.nominal) || 0));
+    const key =
+      granularity === 'daily'
+        ? tx.tanggal.slice(0, 10)
+        : granularity === 'monthly'
+          ? getMonthKeyFromDateStr(tx.tanggal)
+          : tx.tanggal.slice(0, 4);
+
+    if (!key) continue;
+
+    const entry = periodMap.get(key) ?? { debit: 0, kredit: 0 };
+    if (tx.jenis === 'Pemasukan') {
+      entry.debit += nominal;
+      totalDebit += nominal;
+    } else {
+      entry.kredit += nominal;
+      totalKredit += nominal;
+
+      const catKey = (tx.kategori || 'Lainnya').trim() || 'Lainnya';
+      const catEntry = categoryMap.get(catKey) ?? { amount: 0, count: 0 };
+      catEntry.amount += nominal;
+      catEntry.count += 1;
+      categoryMap.set(catKey, catEntry);
+
+      expenseItems.push({
+        id: tx.id,
+        dompet: normalizeFinanceWallet(tx.dompet),
+        tanggal: tx.tanggal,
+        kategori: catKey,
+        keterangan: tx.keterangan,
+        nominal,
+      });
+    }
+    periodMap.set(key, entry);
+  }
+
+  const formatPeriodLabel = (key: string): string => {
+    if (granularity === 'daily') return formatDateId(key);
+    if (granularity === 'monthly') return formatMonthLabel(key);
+    return `Tahun ${key}`;
+  };
+
+  const points: FinanceChartPoint[] = Array.from(periodMap.keys())
+    .sort()
+    .map((key) => {
+      const entry = periodMap.get(key)!;
+      return {
+        key,
+        label: formatPeriodLabel(key),
+        debit: entry.debit,
+        kredit: entry.kredit,
+        net: entry.debit - entry.kredit,
+      };
+    });
+
+  let peakExpensePeriod: FinanceChartAnalytics['peakExpensePeriod'] = null;
+  let peakIncomePeriod: FinanceChartAnalytics['peakIncomePeriod'] = null;
+
+  for (const pt of points) {
+    if (pt.kredit > 0 && (!peakExpensePeriod || pt.kredit > peakExpensePeriod.amount)) {
+      peakExpensePeriod = { key: pt.key, label: pt.label, amount: pt.kredit };
+    }
+    if (pt.debit > 0 && (!peakIncomePeriod || pt.debit > peakIncomePeriod.amount)) {
+      peakIncomePeriod = { key: pt.key, label: pt.label, amount: pt.debit };
+    }
+  }
+
+  const topExpenseCategories: FinanceCategoryExpenseItem[] = Array.from(categoryMap.entries())
+    .map(([kategori, stats]) => ({
+      kategori,
+      amount: stats.amount,
+      count: stats.count,
+      percentage: totalKredit > 0 ? Math.round((stats.amount / totalKredit) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const topExpenseItems = [...expenseItems]
+    .sort((a, b) => b.nominal - a.nominal)
+    .slice(0, 5);
+
+  return {
+    points,
+    totalDebit,
+    totalKredit,
+    netBalance: totalDebit - totalKredit,
+    peakExpensePeriod,
+    peakIncomePeriod,
+    topExpenseCategories,
+    topExpenseItems,
+  };
 }
 
 export function getEffectivenessBadge(score: number): EffectivenessBadge {
