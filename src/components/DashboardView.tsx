@@ -17,6 +17,8 @@ import {
   formatRupiah,
   getCurrentMonthKey,
   getMonthKeyFromDateStr,
+  calculateWalletSummaries,
+  normalizeFinanceWallet,
 } from '../utils/hrisLogic';
 
 interface DashboardViewProps {
@@ -42,7 +44,8 @@ export function DashboardView({
   const perfChartRef = useRef<Chart | null>(null);
 
   const currentMonth = getCurrentMonthKey();
-  const financeSummary = calculatePettyCashSummary(transactions, currentMonth);
+  const financeSummary = calculatePettyCashSummary(transactions, currentMonth, 'Petty Cash');
+  const walletSummaries = calculateWalletSummaries(transactions, currentMonth);
   const monthlySeries = calculateMonthlyComparison(transactions, 6);
 
   const activeEmployees = employees.filter((e) => e.statusAktif === 'Aktif');
@@ -256,8 +259,8 @@ export function DashboardView({
           >
             {formatRupiah(financeSummary.saldo)}
           </p>
-          <p className="mt-2 text-xs text-slate-400 tabular-nums">
-            Total masuk {formatRupiah(financeSummary.totalPemasukan)}
+         <p className="mt-2 text-xs text-slate-400 tabular-nums">
+            Total 3 dompet {formatRupiah(walletSummaries.totalSaldo)}
           </p>
         </div>
 
@@ -400,8 +403,8 @@ export function DashboardView({
                     <p className="truncate text-sm font-medium text-slate-100">
                       {tx.keterangan}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      {formatDateId(tx.tanggal)} · {tx.kategori}
+                   <p className="mt-0.5 text-xs text-slate-400">
+                      {formatDateId(tx.tanggal)} · {normalizeFinanceWallet(tx.dompet)} · {tx.kategori}
                     </p>
                   </div>
                   <span
