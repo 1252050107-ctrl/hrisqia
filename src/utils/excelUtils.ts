@@ -18,10 +18,12 @@ import {
   calculateBranchRevenueSummary,
   calculatePayrollBreakdown,
   calculatePettyCashSummary,
+  calculateWalletSummaries,
   formatIndonesianLongDate,
   formatLateDuration,
   formatPayrollPeriodLabel,
   getCurrentMonthKey,
+  normalizeFinanceWallet,
   getMonthKeyFromDateStr,
   summarizePayrollStats,
   summarizeRecruitmentStats,
@@ -29,19 +31,27 @@ import {
   type RecruitmentSummary,
 } from './hrisLogic';
 
-export function exportTransactionsToExcel(transactions: Transaction[]): void {
+export function exportTransactionsToExcel(
+  transactions: Transaction[],
+  walletLabel: string = 'Semua Dompet'
+): void {
   const sorted = [...transactions].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
-  let runningBalance = 0;
+  const runningByWallet = new Map<string, number>();
 
   const rows = sorted.map((tx) => {
-    runningBalance += tx.jenis === 'Pemasukan' ? tx.nominal : -tx.nominal;
+    const dompet = normalizeFinanceWallet(tx.dompet);
+    const prev = runningByWallet.get(dompet) ?? 0;
+    const next = prev + (tx.jenis === 'Pemasukan' ? tx.nominal : -tx.nominal);
+    runningByWallet.set(dompet, next);
     return {
       'ID Transaksi': tx.id,
+      Dompet: dompet,
       Tanggal: tx.tanggal,
-      Jenis: tx.jenis,
+      Jenis: tx.jenis === 'Pemasukan' ? 'Debit (Masuk)' : 'Kredit (Keluar)',
       Kategori: tx.kategori,
-      'Nominal (Rp)': tx.nominal,
-      'Saldo Berjalan (Rp)': runningBalance,
+      'Debit / Masuk (Rp)': tx.jenis === 'Pemasukan' ? tx.nominal : 0,
+      'Kredit / Keluar (Rp)': tx.jenis === 'Pengeluaran' ? tx.nominal : 0,
+      'Saldo Berjalan Dompet (Rp)': next,
       Keterangan: tx.keterangan,
     };
   });
@@ -49,17 +59,20 @@ export function exportTransactionsToExcel(transactions: Transaction[]): void {
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
     { wch: 14 },
+    { wch: 16 },
     { wch: 14 },
-    { wch: 14 },
-    { wch: 22 },
     { wch: 18 },
-    { wch: 20 },
+    { wch: 24 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 24 },
     { wch: 42 },
   ];
 
+  const safeWallet = walletLabel.replace(/[^a-zA-Z0-9_-]+/g, '_');
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Petty Cash');
-  XLSX.writeFile(workbook, `Laporan_Petty_Cash_HRQIA_${getCurrentMonthKey()}.xlsx`);
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Keuangan_Dompet');
+  XLSX.writeFile(workbook, `Laporan_Keuangan_${safeWallet}_HRQIA_${getCurrentMonthKey()}.xlsx`);
 }
 
 export function downloadAttendanceTemplateExcel(employees: Employee[]): void {
@@ -495,6 +508,10 @@ export function exportFullReportToExcel(
 ): void {
   const currentMonth = getCurrentMonthKey();
   const financeSummary = calculatePettyCashSummary(dataset.transactions, currentMonth);
+  const walletSummary = calculateWalletSummaries(dataset.transactions, currentMonth);
+  const pettyCashWallet = walletSummary.wallets.find((w) => w.dompet === 'Petty Cash');
+  const dendaWallet = walletSummary.wallets.find((w) => w.dompet === 'Uang Denda');
+  const shodaqohWallet = walletSummary.wallets.find((w) => w.dompet === 'Uang Shodaqoh');
   const activeEmployees = dataset.employees.filter((e) => e.statusAktif === 'Aktif').length;
   const lateThisMonth = dataset.attendance.filter(
     (a) => getMonthKeyFromDateStr(a.tanggal) === currentMonth && a.status === 'Telat'
@@ -514,8 +531,11 @@ export function exportFullReportToExcel(
   // 1. Ringkasan Eksekutif
   const executiveRows = [
     { Indikator: 'Periode Laporan', Nilai: currentMonth, Keterangan: 'Application HRQIA' },
-    { Indikator: 'Sisa Saldo Petty Cash (Rp)', Nilai: financeSummary.saldo, Keterangan: `Total Pemasukan Rp ${financeSummary.totalPemasukan.toLocaleString('id-ID')}` },
-    { Indikator: 'Pengeluaran Bulan Ini (Rp)', Nilai: financeSummary.pengeluaranBulanIni, Keterangan: `Pemasukan Bulan Ini Rp ${financeSummary.pemasukanBulanIni.toLocaleString('id-ID')}` },
+    { Indikator: 'Total Saldo Gabungan 3 Dompet (Rp)', Nilai: walletSummary.totalSaldo, Keterangan: `Debit Rp ${walletSummary.totalDebit.toLocaleString('id-ID')} · Kredit Rp ${walletSummary.totalKredit.toLocaleString('id-ID')}` },
+    { Indikator: 'Saldo Dompet Petty Cash (Rp)', Nilai: pettyCashWallet?.saldo ?? 0, Keterangan: `Debit Rp ${(pettyCashWallet?.totalDebit ?? 0).toLocaleString('id-ID')} · Kredit Rp ${(pettyCashWallet?.totalKredit ?? 0).toLocaleString('id-ID')}` },
+    { Indikator: 'Saldo Dompet Uang Denda (Rp)', Nilai: dendaWallet?.saldo ?? 0, Keterangan: `Debit Rp ${(dendaWallet?.totalDebit ?? 0).toLocaleString('id-ID')} · Kredit Rp ${(dendaWallet?.totalKredit ?? 0).toLocaleString('id-ID')}` },
+    { Indikator: 'Saldo Dompet Uang Shodaqoh (Rp)', Nilai: shodaqohWallet?.saldo ?? 0, Keterangan: `Debit Rp ${(shodaqohWallet?.totalDebit ?? 0).toLocaleString('id-ID')} · Kredit Rp ${(shodaqohWallet?.totalKredit ?? 0).toLocaleString('id-ID')}` },
+    { Indikator: 'Pengeluaran Bulan Ini Semua Dompet (Rp)', Nilai: financeSummary.pengeluaranBulanIni, Keterangan: `Pemasukan Bulan Ini Rp ${financeSummary.pemasukanBulanIni.toLocaleString('id-ID')}` },
     { Indikator: 'Total Karyawan Terdaftar', Nilai: dataset.employees.length, Keterangan: `${activeEmployees} Aktif` },
     { Indikator: 'Keterlambatan Bulan Ini', Nilai: lateThisMonth, Keterangan: `Jam Standar ${dataset.attendanceStandardTime}` },
     { Indikator: 'Aa Mart — Total Akumulasi Omset (Rp)', Nilai: aaSummary.totalAkumulasi, Keterangan: `Target Rp ${aaSummary.targetOmset.toLocaleString('id-ID')} (${aaSummary.persentaseTarget}%)` },
@@ -591,18 +611,23 @@ export function exportFullReportToExcel(
   ];
 
   // 4. Keuangan Petty Cash
-  let runningCash = 0;
+const runningByWallet = new Map<string, number>();
   const txRows = [...dataset.transactions]
     .sort((a, b) => a.tanggal.localeCompare(b.tanggal))
     .map((tx) => {
-      runningCash += tx.jenis === 'Pemasukan' ? tx.nominal : -tx.nominal;
+      const dompet = normalizeFinanceWallet(tx.dompet);
+      const prev = runningByWallet.get(dompet) ?? 0;
+      const next = prev + (tx.jenis === 'Pemasukan' ? tx.nominal : -tx.nominal);
+      runningByWallet.set(dompet, next);
       return {
         ID: tx.id,
+        Dompet: dompet,
         Tanggal: tx.tanggal,
-        Jenis: tx.jenis,
+        Jenis: tx.jenis === 'Pemasukan' ? 'Debit (Masuk)' : 'Kredit (Keluar)',
         Kategori: tx.kategori,
-        'Nominal (Rp)': tx.nominal,
-        'Saldo Berjalan (Rp)': runningCash,
+        'Debit / Masuk (Rp)': tx.jenis === 'Pemasukan' ? tx.nominal : 0,
+        'Kredit / Keluar (Rp)': tx.jenis === 'Pengeluaran' ? tx.nominal : 0,
+        'Saldo Berjalan Dompet (Rp)': next,
         Keterangan: tx.keterangan,
       };
     });
@@ -610,7 +635,7 @@ export function exportFullReportToExcel(
     txRows.length > 0 ? txRows : [{ Info: 'Belum ada transaksi keuangan' }]
   );
   sheetFinance['!cols'] = [
-    { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 20 }, { wch: 40 },
+    { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 24 }, { wch: 40 },
   ];
 
   // 5. Absensi
