@@ -33,6 +33,7 @@ import {
   parseIndonesianDateText,
   resolveShiftStandardTime,
   sanitizeCustomPayrollBonuses,
+  normalizeFinanceWallet,
 } from './hrisLogic';
 import { normalizeBranchName } from './storage';
 
@@ -86,6 +87,7 @@ const HEADERS: Record<SheetTabName, string[]> = {
     'Kategori',
     'Nominal',
     'Keterangan',
+    'Dompet',
   ],
   [SHEET_TABS.absensi]: [
     'ID',
@@ -268,6 +270,7 @@ export function serializeTabValues(
           t.kategori,
           Math.round(t.nominal),
           t.keterangan,
+          normalizeFinanceWallet(t.dompet),
         ]),
       ];
 
@@ -515,8 +518,9 @@ export function parseDatasetFromSheetRows(
     const keterangan = String(row?.[5] ?? '').trim();
     if (!tanggal && !keterangan && nominal === 0) return;
 
-    transactions.push({
+   transactions.push({
       id: String(row?.[0] ?? '').trim() || `TX-SHEET-${idx + 1}`,
+      dompet: normalizeFinanceWallet(row?.[6]),
       tanggal: tanggal || new Date().toISOString().slice(0, 10),
       jenis: normalizeTxType(row?.[2]),
       kategori: String(row?.[3] ?? '').trim() || 'Lainnya',
@@ -722,7 +726,15 @@ export function computeDatasetFingerprint(dataset: HrisDataset): string {
       nilaiKinerja: e.nilaiKinerja,
       foto: e.foto ? e.foto.slice(0, 64) : '',
     })),
-    transactions: dataset.transactions,
+    transactions: dataset.transactions.map((t) => ({
+      id: t.id,
+      dompet: normalizeFinanceWallet(t.dompet),
+      tanggal: t.tanggal,
+      jenis: t.jenis,
+      kategori: t.kategori,
+      nominal: t.nominal,
+      keterangan: t.keterangan,
+    })),
     notes: dataset.notes,
     attendance: dataset.attendance.map((a) => ({
       id: a.id,
