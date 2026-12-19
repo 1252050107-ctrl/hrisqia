@@ -9,8 +9,13 @@ export type NavSection =
 
 export type TransactionType = 'Pemasukan' | 'Pengeluaran';
 
+export const FINANCE_WALLETS = ['Petty Cash', 'Uang Denda', 'Uang Shodaqoh'] as const;
+
+export type FinanceWallet = (typeof FINANCE_WALLETS)[number];
+
 export interface Transaction {
   id: string;
+  dompet?: FinanceWallet;
   tanggal: string; // YYYY-MM-DD
   jenis: TransactionType;
   kategori: string;
