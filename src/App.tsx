@@ -93,9 +93,9 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
     title: 'Dashboard',
     subtitle: 'Ringkasan kas HRD, kedisiplinan absensi, dan efektivitas tim',
   },
-  keuangan: {
+ keuangan: {
     title: 'Keuangan & Petty Cash',
-    subtitle: 'Pencatatan kas masuk/keluar, saldo otomatis, dan ekspor laporan',
+    subtitle: 'Kelola 3 dompet (Petty Cash, Uang Denda, Uang Shodaqoh), debit/kredit & grafik pengeluaran',
   },
   karyawan: {
     title: 'Master Data Karyawan',
@@ -622,14 +622,15 @@ export default function App() {
   );
 
   // Domain action handlers (all mutating Google Sheets operations go through ConfirmSyncModal)
-  const handleAddTransaction = (tx: Omit<Transaction, 'id'>) => {
-    const newTx: Transaction = { ...tx, id: `TX-${Date.now()}` };
+const handleAddTransaction = (tx: Omit<Transaction, 'id'>) => {
+    const walletName = tx.dompet ?? 'Petty Cash';
+    const newTx: Transaction = { ...tx, dompet: walletName, id: `TX-${Date.now()}` };
     requestConfirmedSheetMutation({
-      title: 'Simpan Transaksi ke Google Sheets?',
-      description: `Menambahkan transaksi ${tx.jenis} ke tab "${SHEET_TABS.keuangan}" pada Google Spreadsheet Anda.`,
+      title: `Simpan Transaksi ${walletName} ke Google Sheets?`,
+      description: `Menambahkan transaksi ${tx.jenis === 'Pemasukan' ? 'Debit (Masuk)' : 'Kredit (Keluar)'} pada dompet ${walletName} ke tab "${SHEET_TABS.keuangan}".`,
       affectedDetails: [
-        `Tab: ${SHEET_TABS.keuangan}`,
-        `${tx.jenis}: Rp ${tx.nominal.toLocaleString('id-ID')} (${tx.kategori})`,
+        `Tab: ${SHEET_TABS.keuangan} · Dompet: ${walletName}`,
+        `${tx.jenis === 'Pemasukan' ? 'Debit (+)' : 'Kredit (-)'}: Rp ${tx.nominal.toLocaleString('id-ID')} (${tx.kategori})`,
         `Keterangan: ${tx.keterangan}`,
       ],
       confirmLabel: 'Simpan ke Sheets',
@@ -637,6 +638,27 @@ export default function App() {
       buildNextDataset: (cur) => ({
         ...cur,
         transactions: [newTx, ...cur.transactions],
+      }),
+    });
+  };
+
+  const handleUpdateTransaction = (updatedTx: Transaction) => {
+    const walletName = updatedTx.dompet ?? 'Petty Cash';
+    requestConfirmedSheetMutation({
+      title: `Perbarui Transaksi ${walletName} di Google Sheets?`,
+      description: `Memperbarui nominal atau detail transaksi dompet ${walletName} pada tab "${SHEET_TABS.keuangan}".`,
+      affectedDetails: [
+        `Tab: ${SHEET_TABS.keuangan} · Dompet: ${walletName}`,
+        `${updatedTx.jenis === 'Pemasukan' ? 'Debit (+)' : 'Kredit (-)'}: Rp ${updatedTx.nominal.toLocaleString('id-ID')} (${updatedTx.kategori})`,
+        `Keterangan: ${updatedTx.keterangan}`,
+      ],
+      confirmLabel: 'Perbarui & Sinkronkan',
+      tabsToWrite: [SHEET_TABS.keuangan],
+      buildNextDataset: (cur) => ({
+        ...cur,
+        transactions: cur.transactions.map((tx) =>
+          tx.id === updatedTx.id ? { ...updatedTx, dompet: walletName } : tx
+        ),
       }),
     });
   };
@@ -1526,10 +1548,11 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'keuangan' && (
+         {activeSection === 'keuangan' && (
             <FinanceView
               transactions={transactions}
               onAddTransaction={handleAddTransaction}
+              onUpdateTransaction={handleUpdateTransaction}
               onDeleteTransaction={handleDeleteTransaction}
             />
           )}
